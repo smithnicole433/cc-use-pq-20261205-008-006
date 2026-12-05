@@ -1,0 +1,14 @@
+{
+  "name": "district-heat-boundary-review",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node":"22.23.4","npm":"10.9.9"},
+  "packageManager": "npm@10.9.9",
+  "scripts": {
+    "start": "node cmd/main.js",
+    "test": "node --test tests/*.test.js",
+    "build": "node cmd/build.js",
+    "acceptance": "node cmd/acceptance.js"
+  }
+}
