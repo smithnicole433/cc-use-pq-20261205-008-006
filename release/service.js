@@ -11,6 +11,8 @@ import { preliminary } from './precheck.js';
 import { trace } from '../policy/trace.js';
 import { reconstruct } from './audit.js';
 import { activeNetwork, approve, install, readPolicy, saveReview, savedReview, stagePolicy } from './workflow.js';
+import { submitReadback, readbackHistory } from '../observe/readback.js';
+import { evaluate as evaluateReadback } from './readback.js';
 
 export function boundaryService({ database, clock = Date.now }) {
   const q = store(database);
@@ -23,6 +25,9 @@ export function boundaryService({ database, clock = Date.now }) {
     install: (network, baseline) => q.write(() => install(q, network, baseline, now())),
     stage: (rules) => q.write(() => stagePolicy(q, rules, now())),
     submit: (evidence) => q.write(() => submit(q, activeNetwork(installation(q)), evidence, now())),
+    readback: (evidence) => q.write(() => submitReadback(q, activeNetwork(installation(q)), evidence, now())),
+    readbacks: () => q.read(() => readbackHistory(q, activeNetwork(installation(q)))),
+    readbackCheck: (input) => evaluateReadback(q, input),
     review: (window) => q.write(() => saveReview(q, window, now())),
     approve: (input) => q.write(() => approve(q, input, now())),
     getReview: (hash) => q.read(() => savedReview(q, hash)),

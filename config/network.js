@@ -1,6 +1,6 @@
 import { createPublicKey } from 'node:crypto';
 import { isIPv4 } from 'node:net';
-import { array, byId, digest, encoded, ensure, integer, lex, object, oneOf, span, token, unique } from './values.js';
+import { array, byId, digest, encoded, ensure, integer, lex, object, objectOf, oneOf, span, token, unique } from './values.js';
 
 export const PROTOCOLS = ['tcp', 'udp'];
 
@@ -73,6 +73,19 @@ function collector(raw, zones) {
   return { id: token(raw.id, 'collector id'), zone: owner, publicKey: raw.publicKey };
 }
 
+function forwarded(raw, zones) {
+  ensure(Array.isArray(raw), 'boundary_seats', 'A boundary seat must be an array of paths');
+  ensure(raw.length >= 1 && raw.length <= 32, 'boundary_seats', 'A boundary seat needs 1..32 connection faces');
+  return unique(raw.map((value) => binding(value, zones)),
+    (entry) => `${entry.source}/${entry.target}/${entry.protocol}/${entry.ports[0]}-${entry.ports[1]}`,
+    'boundary seats');
+}
+
+function boundary(raw, zones) {
+  object(raw, ['id', 'seats'], 'boundary');
+  return { id: token(raw.id, 'boundary id'), seats: forwarded(raw.seats, zones) };
+}
+
 function sorted(rows, label) {
   return unique(rows, ({ id }) => id, label).sort((a, b) => lex(a.id, b.id));
 }
@@ -100,11 +113,20 @@ function contractsDoNotConflict(contracts) {
 }
 
 export function loadNetwork(raw) {
-  object(raw, ['version', 'site', 'zones', 'collectors', 'contracts'], 'network');
+  const document = networkDocument(raw);
+  return {
+    document, digest: digest(JSON.stringify(document)), zones: byId(document.zones, ({ id }) => id),
+    ranges: rangesOf(document.zones), collectors: byId(document.collectors, ({ id }) => id),
+    boundaries: byId(document.boundaries, ({ id }) => id),
+  };
+}
+
+function networkDocument(raw) {
+  objectOf(raw, ['version', 'site', 'zones', 'collectors', 'contracts'], ['boundaries'], 'network');
   ensure(raw.version === 1, 'version', 'Expected network specification version 1');
   const zones = sorted(array(raw.zones, 2, 24, 'zones').map(zone), 'zone ids');
   const zoneIndex = byId(zones, ({ id }) => id);
-  const routes = prefixes(zones);
+  prefixes(zones);
   const collectors = sorted(array(raw.collectors, 1, 24, 'collectors').map((value) =>
     collector(value, zoneIndex)), 'collector ids');
   unique(collectors, ({ zone }) => zone, 'collector zones');
@@ -116,11 +138,14 @@ export function loadNetwork(raw) {
   ensure(contracts.some((entry) => entry.kind === 'required') &&
     contracts.filter((entry) => entry.minimum > 0).every((entry) => observed.has(entry.path.source)),
   'contract_source', 'Expected a required path and collectors for required observations');
-  const document = { version: 1, site: token(raw.site, 'site'), zones, collectors, contracts };
-  return {
-    document, digest: digest(JSON.stringify(document)), zones: zoneIndex, ranges: routes,
-    collectors: byId(collectors, ({ id }) => id),
-  };
+  const boundaries = sorted((raw.boundaries === undefined ? [] : array(raw.boundaries, 0, 16, 'boundaries'))
+    .map((value) => boundary(value, zoneIndex)), 'boundary ids');
+  return { version: 1, site: token(raw.site, 'site'), zones, collectors, contracts, boundaries };
+}
+
+function rangesOf(zones) {
+  return zones.flatMap((item) => item.networks.map((range) => ({ ...cidr(range), zone: item.id })))
+    .sort((left, right) => left.start - right.start);
 }
 
 export function locate(network, address) {

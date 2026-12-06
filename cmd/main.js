@@ -62,6 +62,11 @@ const operations = {
   init: task(['network', 'baseline'], (service, options) => service.install(json(options.network), json(options.baseline))),
   stage: task(['input'], (service, options) => service.stage(json(options.input))),
   submit: task(['input'], (service, options) => service.submit(json(options.input))),
+  readback: task(['input'], (service, options) => service.readback(json(options.input))),
+  readbacks: task([], (service) => service.readbacks()),
+  'readback-check': task(['contract'], (service, options) => service.readbackCheck({
+    contract: options.contract, boundary: options.boundary ?? null,
+  }), { boundary: string }),
   inventory: task(['from', 'through'], (service, options) => service.inventory(window(options), options.collector),
     { collector: string }),
   observation: task(['collector', 'slot'], (service, options) => service.observation(options.collector,

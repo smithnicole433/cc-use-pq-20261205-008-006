@@ -40,6 +40,25 @@ CREATE TABLE IF NOT EXISTS events (
 ) STRICT;
 `;
 
+const SCHEMA_V2 = `
+CREATE TABLE IF NOT EXISTS readbacks (
+  id INTEGER PRIMARY KEY,
+  boundary TEXT NOT NULL,
+  sequence INTEGER NOT NULL,
+  slot INTEGER NOT NULL,
+  digest TEXT NOT NULL,
+  policy TEXT NOT NULL,
+  policy_digest TEXT NOT NULL,
+  attachment_kind TEXT NOT NULL,
+  attachment_digest TEXT NOT NULL,
+  document TEXT NOT NULL,
+  recorded INTEGER NOT NULL,
+  late INTEGER NOT NULL CHECK (late IN (0, 1)),
+  UNIQUE(boundary, sequence)
+) STRICT;
+CREATE INDEX IF NOT EXISTS readbacks_boundary ON readbacks(boundary, sequence DESC, id DESC);
+`;
+
 function atomic(db, begin, work) {
   db.exec(begin);
   try {
@@ -64,10 +83,12 @@ export function store(file) {
   try {
     db.exec('PRAGMA busy_timeout = 4000; PRAGMA foreign_keys = ON;');
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    ensure(version === 0 || version === 1, 'database_version', 'Unknown database version');
+    ensure(version === 0 || version === 1 || version === 2, 'database_version', 'Unknown database version');
     db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
     if (version === 0) {
-      atomic(db, 'BEGIN IMMEDIATE', () => db.exec(SCHEMA + ' PRAGMA user_version = 1;'));
+      atomic(db, 'BEGIN IMMEDIATE', () => db.exec(SCHEMA + SCHEMA_V2 + ' PRAGMA user_version = 2;'));
+    } else if (version === 1) {
+      atomic(db, 'BEGIN IMMEDIATE', () => db.exec(SCHEMA_V2 + ' PRAGMA user_version = 2;'));
     }
   } catch (error) {
     db.close();

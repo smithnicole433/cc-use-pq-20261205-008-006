@@ -24,6 +24,14 @@ export function object(raw, keys, where) {
   'shape', `${where} requires exactly: ${keys.join(', ')}`);
 }
 
+export function objectOf(raw, required, optional, where) {
+  const allowed = [...required, ...optional];
+  ensure(raw && typeof raw === 'object' && !Array.isArray(raw)
+    && required.every((key) => Object.hasOwn(raw, key))
+    && Object.keys(raw).every((key) => allowed.includes(key)),
+  'shape', `${where} requires: ${required.join(', ')}${optional.length ? ` (optionally ${optional.join(', ')})` : ''}`);
+}
+
 export function integer(value, min, max, field) {
   ensure(Number.isSafeInteger(value) && !Object.is(value, -0) && value >= min && value <= max,
     'integer', `${field} must be an integer in ${min}..${max}`);
